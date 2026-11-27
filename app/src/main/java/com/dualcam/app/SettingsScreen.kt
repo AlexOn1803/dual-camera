@@ -25,6 +25,9 @@ fun SettingsScreen(cfg: CameraConfig, modifier: Modifier, onSave: (CameraConfig)
     var p2 by remember { mutableStateOf(cfg.path2) }
     var log by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf<List<LanScan.Host>>(emptyList()) }
+    var scanMsg by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     fun build() = CameraConfig(host.trim(), onvif.toIntOrNull() ?: 80, rtsp.toIntOrNull() ?: 554, user, pass, p1, p2)
 
@@ -33,6 +36,22 @@ fun SettingsScreen(cfg: CameraConfig, modifier: Modifier, onSave: (CameraConfig)
         Text("Камера і телефон мають бути в одній Wi-Fi мережі. IP дивіться в роутері або в застосунку Cam720. " +
             "У Cam720 увімкніть ONVIF/RTSP (якщо є) та задайте пароль пристрою.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(host, { host = it }, label = { Text("IP камери") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedButton(enabled = !scanning, onClick = {
+            scanning = true; found = emptyList(); scanMsg = "Сканування мережі…"
+            scope.launch {
+                val (me, hosts) = LanScan.scan()
+                found = hosts; scanning = false
+                scanMsg = when {
+                    me == null -> "Телефон не підключений до Wi-Fi"
+                    hosts.isEmpty() -> "Ваш IP: $me. Пристроїв з відкритими портами не знайдено"
+                    else -> "Ваш IP: $me. Натисніть на пристрій, щоб підставити його IP (554 = RTSP, найімовірніше камера):"
+                }
+            }
+        }) { Text(if (scanning) "Сканування…" else "Знайти камеру в мережі") }
+        if (scanMsg.isNotEmpty()) Text(scanMsg, style = MaterialTheme.typography.bodySmall)
+        found.forEach { h ->
+            OutlinedButton({ host = h.ip }, Modifier.fillMaxWidth()) { Text("${h.ip}   порти: ${h.ports.joinToString()}") }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(onvif, { onvif = it }, label = { Text("ONVIF порт") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
